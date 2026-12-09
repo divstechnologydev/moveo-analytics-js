@@ -269,3 +269,10 @@ tests/
 .gitignore
 .babelrc
 jest.config.js
+
+# Local design notes and agent tooling: never published
+.scratch/
+GLOSSARY.md
+.claude/
+.agents/
+skills-lock.json
