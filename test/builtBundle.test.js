@@ -9,15 +9,31 @@ const ROOT = path.resolve(__dirname, "..");
 const COMMONJS_BUILD = path.join(ROOT, pkg.main);
 const ES_MODULE_BUILD = path.join(ROOT, pkg.module);
 
+const NOWHERE = "http://127.0.0.1:1";
+const NO_WAY_OUT = {
+  HTTP_PROXY: NOWHERE,
+  HTTPS_PROXY: NOWHERE,
+  http_proxy: NOWHERE,
+  https_proxy: NOWHERE,
+  NO_PROXY: "",
+  no_proxy: "",
+};
+
 /**
  * Runs `script` in a Node process of its own, so that the build is loaded by
  * Node as an Integrator's tooling would load it and not through Jest, and
  * returns what the script printed, parsed as JSON.
+ *
+ * A build has the production addresses fixed in it and asks for its Remote
+ * Config as soon as an instance is created. So that no test reaches the real
+ * services, the process is given a proxy at an address on this machine where
+ * nothing listens: the request fails before anything leaves the machine.
  */
 function inNode(args, script) {
   const printed = execFileSync(process.execPath, [...args, "-e", script], {
     cwd: ROOT,
     encoding: "utf8",
+    env: { ...process.env, ...NO_WAY_OUT },
   });
   return JSON.parse(printed);
 }
@@ -110,6 +126,17 @@ describe("the built package", () => {
   test("neither build carries the test seam", () => {
     for (const build of [COMMONJS_BUILD, ES_MODULE_BUILD]) {
       expect(fs.readFileSync(build, "utf8")).not.toContain("buildSdk");
+    }
+  });
+
+  // The automated tests run under Node, which has none of these, so that the
+  // SDK looks at no browser object, keeps nothing in browser storage and
+  // registers no listener is shown on the text of what is shipped.
+  test("neither build names a browser object, browser storage or a listener", () => {
+    const names =
+      /\b(window|document|navigator|localStorage|sessionStorage|indexedDB|cookie|addEventListener)\b/;
+    for (const build of [COMMONJS_BUILD, ES_MODULE_BUILD]) {
+      expect(fs.readFileSync(build, "utf8")).not.toMatch(names);
     }
   });
 });

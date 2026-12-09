@@ -9,8 +9,12 @@ import http from "http";
  *   { status = 200, body = {}, delayMs = 0 }  answer, optionally late
  *   { status, headers }                       answer with extra headers, such
  *                                             as a redirect's `Location`
+ *   { rawBody: "text" }                       answer with this text as it is
+ *   { trickleMs: 50, ... }                    answer at once, but send the body
+ *                                             one character every 50 ms
  *   { hold: true }                            accept the request, never answer
  *   { drop: true }                            close the connection, no answer
+ *   (request) => response                     decide per request
  *
  * Responses are configured per method and path; the path is matched without
  * its query string. Requests with no configured response get `200 {}`.
@@ -26,11 +30,14 @@ export async function startTestServer() {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
+      const parsed = new URL(req.url, url);
       const request = {
         address: `${url}${req.url}`,
-        path: new URL(req.url, url).pathname,
+        path: parsed.pathname,
+        query: Object.fromEntries(parsed.searchParams),
         method: req.method,
         authorization: req.headers.authorization,
+        headers: req.headers,
         body: parseBody(Buffer.concat(chunks).toString("utf8")),
         time: Date.now(),
       };
@@ -42,7 +49,10 @@ export async function startTestServer() {
 
   function answer(request, req, res) {
     const configured = responses.find(matcher(request.method, request.path));
-    const response = configured ? configured.response : {};
+    let response = configured ? configured.response : {};
+    if (typeof response === "function") {
+      response = response(request);
+    }
     if (response.hold) {
       return;
     }
@@ -57,7 +67,22 @@ export async function startTestServer() {
         "Content-Type": "application/json",
         ...response.headers,
       });
-      res.end(JSON.stringify(response.body ?? {}));
+      const text = response.rawBody ?? JSON.stringify(response.body ?? {});
+      if (!response.trickleMs) {
+        res.end(text);
+        return;
+      }
+      let sent = 0;
+      const timer = setInterval(() => {
+        if (sent < text.length) {
+          res.write(text[sent++]);
+        } else {
+          clearInterval(timer);
+          timers.delete(timer);
+          res.end();
+        }
+      }, response.trickleMs);
+      timers.add(timer);
     };
     if (response.delayMs) {
       const timer = setTimeout(() => {

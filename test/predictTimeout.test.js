@@ -1,5 +1,5 @@
 import { loadMoveoOne } from "./support/publicSdk";
-import { predictPath, startLoggingSdk, startSdk } from "./support/testSdk";
+import { inEffect, predictPath, startLoggingSdk, startSdk } from "./support/testSdk";
 
 const MODEL = "checkout-model";
 
@@ -125,12 +125,12 @@ describe("setPredictTimeout", () => {
   });
 
   describe("with logging on", () => {
-    test("logs the value now in effect and that it is an Option", async () => {
+    test("logs each value in effect and where it comes from", async () => {
       const { sdk, logs } = await startLoggingSdk();
 
       sdk.setPredictTimeout(800);
 
-      expect(logs).toEqual(["Predict timeout: 800ms (Option)"]);
+      expect(logs).toEqual([inEffect(0, "800ms (Option)", "500 events (default)")]);
     });
 
     test.each([
@@ -143,7 +143,7 @@ describe("setPredictTimeout", () => {
 
       expect(logs).toEqual([
         `Predict timeout: requested ${requested}, outside 100 to 5000, applied ${applied}`,
-        `Predict timeout: ${applied}ms (Option)`,
+        inEffect(0, `${applied}ms (Option)`, "500 events (default)"),
       ]);
     });
 
@@ -152,7 +152,7 @@ describe("setPredictTimeout", () => {
 
       sdk.setPredictTimeout(limit);
 
-      expect(logs).toEqual([`Predict timeout: ${limit}ms (Option)`]);
+      expect(logs).toEqual([inEffect(0, `${limit}ms (Option)`, "500 events (default)")]);
     });
 
     test.each([
@@ -170,10 +170,10 @@ describe("setPredictTimeout", () => {
 
       expect(logs).toEqual([
         `Predict timeout: requested ${shown}, not a whole number, ignored, kept 500`,
-        "Predict timeout: 500ms (default)",
-        "Predict timeout: 300ms (Option)",
+        inEffect(0, "500ms (default)", "500 events (default)"),
+        inEffect(0, "300ms (Option)", "500 events (default)"),
         `Predict timeout: requested ${shown}, not a whole number, ignored, kept 300`,
-        "Predict timeout: 300ms (Option)",
+        inEffect(0, "300ms (Option)", "500 events (default)"),
       ]);
     });
   });

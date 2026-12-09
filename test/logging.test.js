@@ -25,11 +25,11 @@ describe("logging", () => {
 
   test("an SDK built with no function for its lines prints with console.log", () => {
     const printed = jest.spyOn(console, "log").mockImplementation(() => {});
+    const sdk = buildSdk(TOKEN, {
+      eventServiceUrl: "http://127.0.0.1:1",
+      dolphinUrl: "http://127.0.0.1:1",
+    });
     try {
-      const sdk = buildSdk(TOKEN, {
-        eventServiceUrl: "http://127.0.0.1:1",
-        dolphinUrl: "http://127.0.0.1:1",
-      });
       sdk.setLogging(true);
       sdk.setFlushInterval(1); // refused: logs, and touches no network
 
@@ -37,6 +37,7 @@ describe("logging", () => {
         ["MoveoOne ->", "Flush interval must be between 5000ms and 60000ms."],
       ]);
     } finally {
+      sdk.setLogging(false); // nothing the Remote Config fetch logs later is printed
       printed.mockRestore();
     }
   });
@@ -44,8 +45,8 @@ describe("logging", () => {
   test("an Integrator's instance prints with console.log, and only with logging on", async () => {
     const { MoveoOne } = await loadMoveoOne();
     const printed = jest.spyOn(console, "log").mockImplementation(() => {});
+    const sdk = new MoveoOne(TOKEN);
     try {
-      const sdk = new MoveoOne(TOKEN);
       sdk.setFlushInterval(1);
       expect(printed).not.toHaveBeenCalled();
 
@@ -56,6 +57,7 @@ describe("logging", () => {
         ["MoveoOne ->", "Flush interval must be between 5000ms and 60000ms."],
       ]);
     } finally {
+      sdk.setLogging(false); // nothing the Remote Config fetch logs later is printed
       printed.mockRestore();
     }
   });
