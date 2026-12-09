@@ -57,16 +57,16 @@ describe("predict", () => {
     expect(result).toEqual({
       success: false,
       status: "timeout",
-      message: "Request timed out after 400ms",
+      message: "Request timed out after 500ms",
     });
-    expect(waited).toBeGreaterThanOrEqual(390);
-    expect(waited).toBeLessThan(1400);
+    expect(waited).toBeGreaterThanOrEqual(490);
+    expect(waited).toBeLessThan(1500);
   });
 
   test("returns the timeout result when the response arrives too late", async () => {
     const { sdk, server } = await startSdkWithSession();
     server.respondTo("POST", predictPath(MODEL), {
-      delayMs: 600,
+      delayMs: 700,
       body: { prediction_probability: 0.82, prediction_binary: true },
     });
 
@@ -215,7 +215,7 @@ describe("predict", () => {
       await sdk.predict(MODEL);
 
       const [report] = await server.waitForRequests("POST", LATENCY_PATH);
-      expect(report.body.total_execution_time_ms).toBeGreaterThanOrEqual(390);
+      expect(report.body.total_execution_time_ms).toBeGreaterThanOrEqual(490);
     });
 
     test("with calculateLatency(false), no latency report is sent", async () => {

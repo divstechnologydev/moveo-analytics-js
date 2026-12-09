@@ -1,5 +1,6 @@
 import axios from "axios";
 import { version as LIB_VERSION } from "../../package.json";
+import { createSettings } from "./settings";
 
 /**
  * Where an SDK instance sends its requests and its log lines. Integrators
@@ -30,7 +31,7 @@ export class MoveoOneCore {
     this.buffer = [];
     this.logging = false;
     this.flushInterval = 10 * 1000; // 10 seconds
-    this.maxThreshold = 500;
+    this.settings = createSettings((line) => this.log(line));
     this.flushTimeout = null;
     this.started = false;
     this.context = "";
@@ -57,6 +58,22 @@ export class MoveoOneCore {
     } else {
       this.flushInterval = interval;
     }
+  }
+
+  /**
+   * Sets how long a prediction may take before it is reported as a timeout
+   * @param {number} timeoutMs - Time limit in milliseconds
+   */
+  setPredictTimeout(timeoutMs) {
+    this.settings.setOption("predictTimeoutMs", timeoutMs);
+  }
+
+  /**
+   * Sets how many events are buffered before a flush is forced
+   * @param {number} size - Number of events
+   */
+  setMaxBufferSize(size) {
+    this.settings.setOption("maxBufferSize", size);
   }
 
   isCustomFlush() {
@@ -151,7 +168,7 @@ export class MoveoOneCore {
 
   flushOrRecord(isStopOrStart) {
     if (!this.customPush) {
-      if (this.buffer.length >= this.maxThreshold || isStopOrStart) {
+      if (this.buffer.length >= this.settings.maxBufferSize() || isStopOrStart) {
         this.flush();
       } else {
         if (!this.flushTimeout) {
@@ -318,12 +335,13 @@ export class MoveoOneCore {
 
     this.log(`predict - request for model: "${modelId}"`);
     
+    // The timeout in effect when the call starts applies to the whole call
+    const timeoutMs = this.settings.predictTimeoutMs();
+
     // Start timing for latency tracking
     const startTime = performance.now();
     
     try {
-      const timeoutMs = 400; // 400ms
-      
       const response = await axios({
         method: "post",
         url: `${this.environment.dolphinUrl}/api/models/${encodeURIComponent(modelId)}/predict`,
@@ -399,7 +417,7 @@ export class MoveoOneCore {
         return {
           success: false,
           status: "timeout",
-          message: "Request timed out after 400ms"
+          message: `Request timed out after ${timeoutMs}ms`
         };
       }
 
