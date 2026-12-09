@@ -1,5 +1,5 @@
 import { loadMoveoOne } from "./support/publicSdk";
-import { predictPath, startSdk } from "./support/testSdk";
+import { predictPath, startLoggingSdk, startSdk } from "./support/testSdk";
 
 const MODEL = "checkout-model";
 
@@ -125,12 +125,6 @@ describe("setPredictTimeout", () => {
   });
 
   describe("with logging on", () => {
-    async function startLoggingSdk() {
-      const started = await startSdk();
-      started.sdk.setLogging(true);
-      return started;
-    }
-
     test("logs the value now in effect and that it is an Option", async () => {
       const { sdk, logs } = await startLoggingSdk();
 
@@ -182,15 +176,15 @@ describe("setPredictTimeout", () => {
         "Predict timeout: 300ms (Option)",
       ]);
     });
+  });
 
-    test("with logging left off, logs nothing", async () => {
-      const { sdk, logs } = await startSdk();
+  test("with logging left off, logs nothing", async () => {
+    const { sdk, logs } = await startSdk();
 
-      sdk.setPredictTimeout(99);
-      sdk.setPredictTimeout("soon");
-      sdk.setPredictTimeout(800);
+    sdk.setPredictTimeout(99);
+    sdk.setPredictTimeout("soon");
+    sdk.setPredictTimeout(800);
 
-      expect(logs).toEqual([]);
-    });
+    expect(logs).toEqual([]);
   });
 });

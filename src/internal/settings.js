@@ -19,7 +19,7 @@ const NUMERIC_SETTINGS = Object.freeze({
   }),
   maxBufferSize: Object.freeze({
     label: "Max buffer size",
-    unit: " events",
+    unit: " events", // shown right after the number,
     min: 10,
     max: 5000,
     builtIn: 500,
@@ -53,9 +53,9 @@ export function toAllowedValue(name, requested) {
 export function createSettings(log) {
   const options = {};
 
-  const isOption = (name) => Object.prototype.hasOwnProperty.call(options, name);
+  const hasOption = (name) => Object.prototype.hasOwnProperty.call(options, name);
   const effective = (name) =>
-    isOption(name) ? options[name] : NUMERIC_SETTINGS[name].builtIn;
+    hasOption(name) ? options[name] : NUMERIC_SETTINGS[name].builtIn;
 
   return {
     /**
@@ -68,7 +68,7 @@ export function createSettings(log) {
       const { outcome, value } = toAllowedValue(name, requested);
       if (outcome === "ignored") {
         log(
-          `${label}: requested ${show(requested)}, not a whole number, ` +
+          `${label}: requested ${describeRequested(requested)}, not a whole number, ` +
             `ignored, kept ${effective(name)}`
         );
       } else {
@@ -81,7 +81,7 @@ export function createSettings(log) {
         options[name] = value;
       }
       log(
-        `${label}: ${effective(name)}${unit} (${isOption(name) ? "Option" : "default"})`
+        `${label}: ${effective(name)}${unit} (${hasOption(name) ? "Option" : "default"})`
       );
     },
 
@@ -94,7 +94,7 @@ export function createSettings(log) {
 }
 
 /** A requested value as a log line shows it; never throws. */
-function show(value) {
+function describeRequested(value) {
   if (typeof value === "string") {
     return JSON.stringify(value);
   }

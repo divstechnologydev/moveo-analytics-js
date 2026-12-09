@@ -37,6 +37,13 @@ export async function startSdk() {
   return { sdk, server, logs };
 }
 
+/** As `startSdk`, with logging turned on. */
+export async function startLoggingSdk() {
+  const started = await startSdk();
+  started.sdk.setLogging(true);
+  return started;
+}
+
 /** Real time passing, for asserting that something did not happen. */
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));

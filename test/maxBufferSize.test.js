@@ -1,5 +1,5 @@
 import { loadMoveoOne } from "./support/publicSdk";
-import { EVENTS_PATH, sleep, startSdk, tap } from "./support/testSdk";
+import { EVENTS_PATH, sleep, startLoggingSdk, startSdk, tap } from "./support/testSdk";
 
 /** Starts a session (its 1st event) and tracks until `count` events are buffered. */
 function bufferEvents(sdk, count) {
@@ -102,12 +102,6 @@ describe("setMaxBufferSize", () => {
   });
 
   describe("with logging on", () => {
-    async function startLoggingSdk() {
-      const started = await startSdk();
-      started.sdk.setLogging(true);
-      return started;
-    }
-
     test("logs the value now in effect and that it is an Option", async () => {
       const { sdk, logs } = await startLoggingSdk();
 
@@ -159,15 +153,15 @@ describe("setMaxBufferSize", () => {
         "Max buffer size: 50 events (Option)",
       ]);
     });
+  });
 
-    test("with logging left off, logs nothing", async () => {
-      const { sdk, logs } = await startSdk();
+  test("with logging left off, logs nothing", async () => {
+    const { sdk, logs } = await startSdk();
 
-      sdk.setMaxBufferSize(9);
-      sdk.setMaxBufferSize("many");
-      sdk.setMaxBufferSize(50);
+    sdk.setMaxBufferSize(9);
+    sdk.setMaxBufferSize("many");
+    sdk.setMaxBufferSize(50);
 
-      expect(logs).toEqual([]);
-    });
+    expect(logs).toEqual([]);
   });
 });
