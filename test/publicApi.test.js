@@ -1,4 +1,3 @@
-import { PRODUCTION_ENVIRONMENT } from "../src/internal/MoveoOneCore";
 import { loadMoveoOne } from "./support/publicSdk";
 import { EVENTS_PATH, LATENCY_PATH, predictPath } from "./support/testSdk";
 import { startTestServer } from "./support/testServer";
@@ -106,14 +105,6 @@ describe("MoveoOne, as Integrators construct it", () => {
 });
 
 describe("where an Integrator's instance sends its requests", () => {
-  test("the addresses Integrators get are the production ones, and cannot be reassigned", () => {
-    expect(PRODUCTION_ENVIRONMENT.eventServiceUrl).toBe("https://api.moveo.one");
-    expect(PRODUCTION_ENVIRONMENT.dolphinUrl).toBe(
-      "https://dolphin-prod-229920351162.europe-west1.run.app"
-    );
-    expect(Object.isFrozen(PRODUCTION_ENVIRONMENT)).toBe(true);
-  });
-
   test("events go to the Event Service, and predictions and latency reports to Dolphin, at the paths of 1.0.7", async () => {
     const { MoveoOne, server } = await loadMoveoOne();
     const sdk = MoveoOne.getInstance("token-a");

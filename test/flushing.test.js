@@ -35,7 +35,7 @@ describe("flushing events to the Event Service", () => {
     const startedAt = Date.now();
     sdk.start("checkout_screen");
     sdk.track("checkout_screen", tap("pay"));
-    sdk.track("checkout_screen", tap("cancel"));
+    sdk.track("checkout_screen", tap("pay_again"));
 
     await sleep(4000);
     expect(server.requests).toHaveLength(0);

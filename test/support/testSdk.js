@@ -24,11 +24,11 @@ const toTearDown = [];
  *
  * Returns the SDK, the server and `logs`, the lines the SDK has logged.
  */
-export async function startSdk({ token = TOKEN } = {}) {
+export async function startSdk() {
   const server = await startTestServer();
   toTearDown.push({ server });
   const logs = [];
-  const sdk = buildSdk(token, {
+  const sdk = buildSdk(TOKEN, {
     eventServiceUrl: server.url,
     dolphinUrl: server.url,
     log: (line) => logs.push(line),

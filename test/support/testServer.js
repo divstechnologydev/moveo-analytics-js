@@ -11,7 +11,6 @@ import http from "http";
  *                                             as a redirect's `Location`
  *   { hold: true }                            accept the request, never answer
  *   { drop: true }                            close the connection, no answer
- *   (request) => response                     decide per request
  *
  * Responses are configured per method and path; the path is matched without
  * its query string. Requests with no configured response get `200 {}`.
@@ -27,14 +26,11 @@ export async function startTestServer() {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
-      const parsed = new URL(req.url, url);
       const request = {
         address: `${url}${req.url}`,
-        path: parsed.pathname,
-        query: Object.fromEntries(parsed.searchParams),
+        path: new URL(req.url, url).pathname,
         method: req.method,
         authorization: req.headers.authorization,
-        headers: req.headers,
         body: parseBody(Buffer.concat(chunks).toString("utf8")),
         time: Date.now(),
       };
@@ -46,10 +42,7 @@ export async function startTestServer() {
 
   function answer(request, req, res) {
     const configured = responses.find(matcher(request.method, request.path));
-    let response = configured ? configured.response : {};
-    if (typeof response === "function") {
-      response = response(request);
-    }
+    const response = configured ? configured.response : {};
     if (response.hold) {
       return;
     }

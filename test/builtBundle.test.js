@@ -1,6 +1,7 @@
 import { execFileSync, execSync } from "child_process";
 import fs from "fs";
 import path from "path";
+import { pathToFileURL } from "url";
 
 import pkg from "../package.json";
 
@@ -20,6 +21,26 @@ function inNode(args, script) {
   });
   return JSON.parse(printed);
 }
+
+/**
+ * A script that loads the build at `specifier` with `load` and prints what it
+ * exports and whether the MoveoOne it exports can be used.
+ */
+const describeBuild = (load, specifier) =>
+  `const built = ${load}(${JSON.stringify(specifier)});
+   console.log(JSON.stringify({
+     exports: Object.keys(built),
+     kind: typeof built.MoveoOne,
+     getInstance: typeof built.MoveoOne.getInstance,
+     token: new built.MoveoOne("token-a").getToken(),
+   }));`;
+
+const ONLY_MOVEO_ONE = {
+  exports: ["MoveoOne"],
+  kind: "function",
+  getInstance: "function",
+  token: "token-a",
+};
 
 /** The modules a build's text imports, by either module system. */
 function importsOf(file) {
@@ -44,23 +65,9 @@ describe("the built package", () => {
   });
 
   test("the CommonJS build exports MoveoOne and nothing else", () => {
-    const loaded = inNode(
-      [],
-      `const built = require(${JSON.stringify(COMMONJS_BUILD)});
-       console.log(JSON.stringify({
-         exports: Object.keys(built),
-         kind: typeof built.MoveoOne,
-         getInstance: typeof built.MoveoOne.getInstance,
-         token: new built.MoveoOne("token-a").getToken(),
-       }));`
-    );
+    const loaded = inNode([], describeBuild("require", COMMONJS_BUILD));
 
-    expect(loaded).toEqual({
-      exports: ["MoveoOne"],
-      kind: "function",
-      getInstance: "function",
-      token: "token-a",
-    });
+    expect(loaded).toEqual(ONLY_MOVEO_ONE);
   });
 
   test("the ES module build exports MoveoOne and nothing else", () => {
@@ -74,21 +81,10 @@ describe("the built package", () => {
       fs.copyFileSync(ES_MODULE_BUILD, copy);
       const loaded = inNode(
         ["--input-type=module"],
-        `const built = await import(${JSON.stringify(`file://${copy}`)});
-         console.log(JSON.stringify({
-           exports: Object.keys(built),
-           kind: typeof built.MoveoOne,
-           getInstance: typeof built.MoveoOne.getInstance,
-           token: new built.MoveoOne("token-a").getToken(),
-         }));`
+        describeBuild("await import", pathToFileURL(copy).href)
       );
 
-      expect(loaded).toEqual({
-        exports: ["MoveoOne"],
-        kind: "function",
-        getInstance: "function",
-        token: "token-a",
-      });
+      expect(loaded).toEqual(ONLY_MOVEO_ONE);
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -97,6 +93,18 @@ describe("the built package", () => {
   test("each build imports axios and nothing else", () => {
     expect(importsOf(COMMONJS_BUILD)).toEqual(["axios"]);
     expect(importsOf(ES_MODULE_BUILD)).toEqual(["axios"]);
+  });
+
+  // The tests of the source swap these two addresses for a local server's
+  // (test/support/publicSdk.js), so this is where they are pinned.
+  test("each build has the production addresses of the Event Service and of Dolphin, and no other", () => {
+    for (const build of [COMMONJS_BUILD, ES_MODULE_BUILD]) {
+      const text = fs.readFileSync(build, "utf8");
+      expect([...new Set(text.match(/https?:\/\/[^"'`\s$]+/g))].sort()).toEqual([
+        "https://api.moveo.one",
+        "https://dolphin-prod-229920351162.europe-west1.run.app",
+      ]);
+    }
   });
 
   test("neither build carries the test seam", () => {
