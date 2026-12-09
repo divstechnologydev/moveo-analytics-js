@@ -276,3 +276,6 @@ GLOSSARY.md
 .claude/
 .agents/
 skills-lock.json
+
+# Tests (jest.config.js is listed above)
+test/

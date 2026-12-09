@@ -1,0 +1,107 @@
+import { execFileSync, execSync } from "child_process";
+import fs from "fs";
+import path from "path";
+
+import pkg from "../package.json";
+
+const ROOT = path.resolve(__dirname, "..");
+const COMMONJS_BUILD = path.join(ROOT, pkg.main);
+const ES_MODULE_BUILD = path.join(ROOT, pkg.module);
+
+/**
+ * Runs `script` in a Node process of its own, so that the build is loaded by
+ * Node as an Integrator's tooling would load it and not through Jest, and
+ * returns what the script printed, parsed as JSON.
+ */
+function inNode(args, script) {
+  const printed = execFileSync(process.execPath, [...args, "-e", script], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  return JSON.parse(printed);
+}
+
+/** The modules a build's text imports, by either module system. */
+function importsOf(file) {
+  const text = fs.readFileSync(file, "utf8");
+  const found = [
+    ...text.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/g),
+    ...text.matchAll(/^\s*import\b[^"'()]*["']([^"']+)["']/gm),
+    ...text.matchAll(/^\s*export\b[^"'()]*\bfrom\s*["']([^"']+)["']/gm),
+    ...text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g),
+  ];
+  return found.map((match) => match[1]);
+}
+
+describe("the built package", () => {
+  beforeAll(() => {
+    execSync("npm run build", { cwd: ROOT, stdio: "pipe" });
+  }, 120000);
+
+  test("the entries package.json names are the two builds", () => {
+    expect(pkg.main).toBe("dist/index.js");
+    expect(pkg.module).toBe("dist/index.esm.js");
+  });
+
+  test("the CommonJS build exports MoveoOne and nothing else", () => {
+    const loaded = inNode(
+      [],
+      `const built = require(${JSON.stringify(COMMONJS_BUILD)});
+       console.log(JSON.stringify({
+         exports: Object.keys(built),
+         kind: typeof built.MoveoOne,
+         getInstance: typeof built.MoveoOne.getInstance,
+         token: new built.MoveoOne("token-a").getToken(),
+       }));`
+    );
+
+    expect(loaded).toEqual({
+      exports: ["MoveoOne"],
+      kind: "function",
+      getInstance: "function",
+      token: "token-a",
+    });
+  });
+
+  test("the ES module build exports MoveoOne and nothing else", () => {
+    // Node takes a .js file for an ES module only when a package.json says
+    // so, which this package's does not, so the build is loaded from a copy
+    // named .mjs. The copy sits inside the repository so that its import of
+    // axios resolves as the build's own would.
+    const directory = fs.mkdtempSync(path.join(ROOT, "node_modules", ".bundle-test-"));
+    const copy = path.join(directory, "index.esm.mjs");
+    try {
+      fs.copyFileSync(ES_MODULE_BUILD, copy);
+      const loaded = inNode(
+        ["--input-type=module"],
+        `const built = await import(${JSON.stringify(`file://${copy}`)});
+         console.log(JSON.stringify({
+           exports: Object.keys(built),
+           kind: typeof built.MoveoOne,
+           getInstance: typeof built.MoveoOne.getInstance,
+           token: new built.MoveoOne("token-a").getToken(),
+         }));`
+      );
+
+      expect(loaded).toEqual({
+        exports: ["MoveoOne"],
+        kind: "function",
+        getInstance: "function",
+        token: "token-a",
+      });
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  test("each build imports axios and nothing else", () => {
+    expect(importsOf(COMMONJS_BUILD)).toEqual(["axios"]);
+    expect(importsOf(ES_MODULE_BUILD)).toEqual(["axios"]);
+  });
+
+  test("neither build carries the test seam", () => {
+    for (const build of [COMMONJS_BUILD, ES_MODULE_BUILD]) {
+      expect(fs.readFileSync(build, "utf8")).not.toContain("buildSdk");
+    }
+  });
+});

@@ -20,6 +20,7 @@
 - [Obtain API Key](#obtain-api-key)
 - [Dashboard Access](#dashboard-access)
 - [Support](#support)
+- [Running the Tests](#running-the-tests)
 
 ## Introduction
 
@@ -457,3 +458,16 @@ Once your data is being tracked, you can access your analytics through the [Move
 For any issues or support, feel free to:
 - Open an **issue** on our [GitHub repository](https://github.com/divstechnologydev/moveoone-flutter/issues)
 - Email us at [**info@moveo.one**](mailto:info@moveo.one)
+
+## Running the Tests
+
+For contributors to this library. The tests run under Jest on a development machine. They drive the real SDK against an HTTP server that runs inside the test process, so they need no browser and no network access to Moveo One.
+
+```bash
+npm install
+npm test
+```
+
+To run one file, pass its path: `npm test -- test/predict.test.js`.
+
+One of the tests builds the package with `npm run build` and loads both builds from `dist/`.
