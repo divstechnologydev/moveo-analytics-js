@@ -5,6 +5,7 @@ import {
   EVENTS_PATH,
   LATENCY_PATH,
   REMOTE_CONFIG_PATH,
+  fetches,
   predictPath,
   requestsBesidesRemoteConfig,
   sleep,
@@ -162,8 +163,6 @@ describe("where an Integrator's instance sends its requests", () => {
 });
 
 describe("MoveoOne and the Remote Config", () => {
-  const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
-
   test("the environment Integrators get is fixed: the Event Service host, a 10 second fetch limit and a 5 second retry delay", () => {
     expect(PRODUCTION_ENVIRONMENT.eventServiceUrl).toBe("https://api.moveo.one");
     expect(PRODUCTION_ENVIRONMENT.remoteConfigTimeoutMs).toBe(10000);

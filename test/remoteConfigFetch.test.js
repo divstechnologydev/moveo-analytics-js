@@ -4,6 +4,7 @@ import {
   LATENCY_PATH,
   REMOTE_CONFIG_PATH,
   TOKEN,
+  fetches,
   inEffect,
   predictPath,
   received,
@@ -16,8 +17,6 @@ import {
 
 const MODEL = "checkout-model";
 
-/** The Remote Config requests a server has received so far. */
-const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
 
 /** A Remote Config response that depends on the Token asking. */
 const perToken = (responses) => (request) => responses[request.authorization];

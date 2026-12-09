@@ -102,6 +102,9 @@ export async function remoteConfigAnswered(server) {
   await server.quiet();
 }
 
+/** The Remote Config requests a server has received so far. */
+export const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
+
 /** The requests a server received other than those for the Remote Config. */
 export function requestsBesidesRemoteConfig(server) {
   return server.requests.filter((request) => request.path !== REMOTE_CONFIG_PATH);

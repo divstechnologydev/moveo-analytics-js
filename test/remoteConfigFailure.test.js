@@ -2,6 +2,7 @@ import {
   EVENTS_PATH,
   REMOTE_CONFIG_PATH,
   TOKEN,
+  fetches,
   inEffect,
   predictPath,
   received,
@@ -20,7 +21,6 @@ const MODEL = "checkout-model";
 const RETRY_DELAY_MS = 150;
 const FETCH_TIMEOUT_MS = 300;
 
-const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
 const failures = (logs) => logs.filter((line) => line.startsWith("Remote Config fetch failed"));
 
 /** Long enough for a retry, and a retry of the retry, to have been made. */
