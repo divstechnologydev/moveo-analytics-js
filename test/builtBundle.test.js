@@ -29,8 +29,8 @@ const NO_WAY_OUT = {
  * Config as soon as an instance is created. So that no test reaches the real
  * services, the process is given a proxy at an address on this machine where
  * nothing listens: the request fails before anything leaves the machine. A
- * script that needs the build's requests names a proxy of its own instead
- * (`reportVersions`); with no host exempted here, every request goes to it.
+ * script that needs the build's requests takes them before they are sent
+ * (`reportVersions`).
  */
 function inNode(args, script) {
   const printed = execFileSync(process.execPath, [...args, "-e", script], {
@@ -59,9 +59,16 @@ const describeBuild = (load, specifier) =>
  * on an instance of its MoveoOne and prints the library version the build
  * reports: in its Remote Config request and in its session-start event.
  *
- * The build sends both to the production address. The script stands a server
- * of its own on this machine and names it as the process's proxy, so the two
- * requests arrive there, whole, and nothing leaves the machine.
+ * The build sends both to the production address, over HTTPS. The script
+ * stands a server of its own on this machine and, before the build is loaded,
+ * replaces Node's `https.request` and `http.request` with one that sends
+ * the request to that server instead, so the two requests arrive there, whole,
+ * and nothing leaves the machine. A proxy is not relied on for this: how axios
+ * hands an HTTPS request to a proxy differs between its versions (older ones
+ * send it whole with `http.request`, newer ones open a tunnel the proxy
+ * cannot read), and the range in package.json admits both. Should the
+ * replacement ever not be used, the proxy `inNode` names, where nothing
+ * listens, still stops the request.
  */
 const reportVersions = (load, specifier) =>
   `const http = ${load}("http");
@@ -70,7 +77,8 @@ const reportVersions = (load, specifier) =>
      let body = "";
      request.on("data", (chunk) => (body += chunk));
      request.on("end", () => {
-       const address = new URL(request.url);
+       // Older versions of axios, given a proxy, put the whole address in the path.
+       const address = new URL(request.url, "https://production.invalid");
        if (address.pathname === ${JSON.stringify(REMOTE_CONFIG_PATH)}) {
          reported.remoteConfigRequest = address.searchParams.get("lib_version");
        } else if (address.pathname === ${JSON.stringify(EVENTS_PATH)}) {
@@ -85,10 +93,21 @@ const reportVersions = (load, specifier) =>
      });
    });
    proxy.listen(0, "127.0.0.1", async () => {
-     const address = "http://127.0.0.1:" + proxy.address().port;
-     for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]) {
-       process.env[name] = address;
-     }
+     const https = ${load}("https");
+     const request = http.request;
+     const toThisMachine = (options, onResponse) =>
+       request(
+         {
+           method: options.method,
+           path: options.path,
+           headers: options.headers,
+           host: "127.0.0.1",
+           port: proxy.address().port,
+         },
+         onResponse
+       );
+     (https.default || https).request = toThisMachine;
+     (http.default || http).request = toThisMachine;
      const built = ${load}(${JSON.stringify(specifier)});
      const sdk = new built.MoveoOne("token-a");
      sdk.start("checkout_screen");
