@@ -113,7 +113,7 @@ describe("a logging value missing from the Remote Config", () => {
 
 });
 
-describe("with logging off and nothing set remotely, a session with failed requests prints nothing", () => {
+describe("with logging off and not set remotely, a session with failed requests prints nothing", () => {
   test.each([
     ["a Remote Config with nothing set", { body: { version: 3 } }],
     ["a Remote Config that sets something else", { body: { version: 3, flush_interval_ms: 2000 } }],
@@ -248,6 +248,20 @@ describe("a failed request, with logging on", () => {
     );
   });
 
+  test("for a latency report that got no response is logged whole, with no HTTP status", async () => {
+    const { sdk, server, logs } = await startLoggingSdk();
+    server.respondTo("POST", LATENCY_PATH, { drop: true });
+    sdk.start("checkout_screen");
+
+    await sdk.predict(MODEL);
+
+    const failed = (entry) => entry.startsWith("Failed to send latency data");
+    await waitUntil(() => logs.some(failed));
+    const line = logs.find(failed);
+    expect(line).toMatch(/^Failed to send latency data for model "checkout-model": .+\.$/);
+    expect(line).not.toContain("HTTP status");
+  });
+
   test("for the Remote Config is logged as a message with the HTTP status", async () => {
     const { logs } = await startLoggingSdk({ remoteConfig: { status: 401 } });
 
@@ -257,13 +271,19 @@ describe("a failed request, with logging on", () => {
 
 test("events that were sent are logged as a message", async () => {
   const { sdk, server, logs } = await startLoggingSdk();
-  server.respondTo("POST", EVENTS_PATH, { body: { received: 2, token: TOKEN } });
+  server.respondTo("POST", EVENTS_PATH, { body: { accepted: 2, token: TOKEN } });
 
   sdk.start("checkout_screen");
   sdk.track("checkout_screen", tap("pay"));
   sdk.flush();
 
   await waitForLog(logs, "2 events sent.");
+  await server.quiet();
+  for (const line of logs) {
+    expect(typeof line).toBe("string");
+    expect(line).not.toContain("accepted"); // nothing of the response body
+    expect(line).not.toContain(TOKEN);
+  }
 });
 
 test("the response of a prediction is logged whole, as text", async () => {

@@ -10,8 +10,8 @@ import {
 } from "./support/testSdk";
 
 /**
- * Starts a session with one tracked event and resolves with how long it took
- * for the flush timer to send them.
+ * Tracks one event, which schedules the flush timer, and resolves with how
+ * long the timer took to send it.
  */
 async function timeToFlush({ sdk, server }, { timeoutMs = 2000 } = {}) {
   const already = server.requestsTo("POST", EVENTS_PATH).length;

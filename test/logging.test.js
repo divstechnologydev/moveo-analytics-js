@@ -23,6 +23,25 @@ describe("logging", () => {
     expect(logs).toEqual([]);
   });
 
+  test("setLogging(false) after setLogging(true) stops the SDK logging", async () => {
+    const { sdk, logs } = await startSdk();
+    sdk.setLogging(true);
+    sdk.setLogging(false);
+
+    sdk.start("checkout_screen");
+
+    expect(logs).toEqual([]);
+  });
+
+  test.each([1, "yes", {}])("setLogging(%p) turns logging on, as any truthy value always has", async (truthy) => {
+    const { sdk, logs } = await startSdk();
+    sdk.setLogging(truthy);
+
+    sdk.start("checkout_screen");
+
+    expect(logs).toEqual(["start", "flush", "setting flush timeout"]);
+  });
+
   test("setLogging, setFlushInterval and calculateLatency log nothing when they accept a value", async () => {
     const { sdk, logs } = await startSdk({ remoteConfig: { hold: true } });
     sdk.setLogging(true);

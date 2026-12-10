@@ -10,7 +10,8 @@
  * Config response and, for a number, its allowed range. This is the one place
  * the ranges are fixed, for Options and received values alike; nothing read
  * at run time can widen them. They must agree with the ranges fixed in the UI
- * API and in the other SDKs.
+ * API and in the other SDKs. The one exception is the flush interval set in
+ * code: `setFlushInterval` keeps the narrower range it always had, below.
  */
 const SETTINGS = Object.freeze({
   predictTimeoutMs: Object.freeze({
