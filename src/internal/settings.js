@@ -1,7 +1,7 @@
 /**
  * The one place an SDK instance holds what decides its behaviour: the Token,
- * the Options the Integrator set in code, and the Remote Config fetched for
- * that Token. For each setting the value in effect is the Remote Config value
+ * the Options the Integrator set in code, whether Remote Config is on, and
+ * the Remote Config fetched for that Token. For each setting the value in effect is the Remote Config value
  * if set, otherwise the Option if set, otherwise the built-in default.
  */
 
@@ -108,15 +108,29 @@ export function remoteConfigFrom(body) {
 }
 
 /**
+ * Whether the second argument given when creating an instance or to
+ * `initialize` leaves Remote Config on. Only `{ remoteConfigEnabled: false }`
+ * turns it off: a missing argument, one that is not an object, a missing key
+ * and any value but the boolean false all mean on. Never throws.
+ */
+export function remoteConfigEnabledIn(options) {
+  return options?.remoteConfigEnabled !== false;
+}
+
+/**
  * The Remote Config is held in memory only, belongs to the Token held with
- * it, and is dropped when the Token changes.
+ * it, and is dropped when the Token changes or Remote Config is turned off.
+ * While Remote Config is off none is held, so only Options and defaults
+ * apply and the version is 0.
  *
  * @param {string} token
+ * @param {boolean} remoteConfigEnabled - false when the Integrator turned
+ *   Remote Config off
  * @param {(line: string) => void} log - receives a line whenever a requested
  *   value is not used as given, and whenever the values in effect may have
  *   changed; the caller decides whether it is printed
  */
-export function createSettings(token, log) {
+export function createSettings(token, remoteConfigEnabled, log) {
   const options = {};
   let remoteConfig = null;
 
@@ -152,18 +166,27 @@ export function createSettings(token, log) {
     token: () => token,
 
     /**
-     * Takes the Token of an `initialize` call. A Remote Config held for
-     * another Token is dropped in the same step.
+     * Takes the Token of an `initialize` call and whether that call leaves
+     * Remote Config on. A Remote Config held for another Token, or held when
+     * Remote Config is turned off, is dropped in the same step.
      */
-    initialize(newToken) {
+    initialize(newToken, newRemoteConfigEnabled) {
       const tokenChanged = newToken !== token;
       token = newToken;
-      if (remoteConfig && tokenChanged) {
+      remoteConfigEnabled = newRemoteConfigEnabled;
+      if (remoteConfig && (tokenChanged || !remoteConfigEnabled)) {
         remoteConfig = null;
-        log("Remote Config dropped: the Token has changed.");
+        log(
+          remoteConfigEnabled
+            ? "Remote Config dropped: the Token has changed."
+            : "Remote Config dropped: it has been turned off."
+        );
         logValuesInEffect();
       }
     },
+
+    /** False while the Integrator has Remote Config turned off. */
+    remoteConfigEnabled: () => remoteConfigEnabled,
 
     /** Whether a Remote Config has been fetched for the current Token. */
     hasRemoteConfig: () => remoteConfig !== null,

@@ -1,7 +1,7 @@
 import axios from "axios";
 import { version as LIB_VERSION } from "../../package.json";
 import { fetchRemoteConfig, inBackground } from "./remoteConfig";
-import { createSettings } from "./settings";
+import { createSettings, remoteConfigEnabledIn } from "./settings";
 
 /**
  * Where an SDK instance sends its requests and its log lines, and how long it
@@ -17,8 +17,9 @@ export const PRODUCTION_ENVIRONMENT = Object.freeze({
 });
 
 /**
- * Starts a Remote Config request in the background, unless the SDK's Token is
- * blank or a Remote Config is already held for it. Whether to fetch is
+ * Starts a Remote Config request in the background unless Remote Config is
+ * off, which it logs, or the SDK's Token is blank or a Remote Config is
+ * already held for it. Whether to fetch is
  * decided from what `sdk.settings` holds alone; no record of requests under
  * way is kept, so two calls in quick succession can each start a request, and
  * both responses carry the same values.
@@ -29,6 +30,10 @@ export const PRODUCTION_ENVIRONMENT = Object.freeze({
 function fetchRemoteConfigIfNeeded(sdk, { isRetry = false } = {}) {
   const { settings, environment } = sdk;
   const token = settings.token();
+  if (!settings.remoteConfigEnabled()) {
+    sdk.log("Remote Config is off.");
+    return;
+  }
   if (typeof token !== "string" || token.trim() === "" || settings.hasRemoteConfig()) {
     return;
   }
@@ -42,6 +47,10 @@ function fetchRemoteConfigIfNeeded(sdk, { isRetry = false } = {}) {
         sdk.log("Remote Config response discarded: the Token has changed.");
         return;
       }
+      if (!settings.remoteConfigEnabled()) {
+        sdk.log("Remote Config response discarded: Remote Config is off.");
+        return;
+      }
       if (result.remoteConfig) {
         settings.setRemoteConfig(result.remoteConfig);
         return;
@@ -51,7 +60,7 @@ function fetchRemoteConfigIfNeeded(sdk, { isRetry = false } = {}) {
         // In the background: a Node process is not kept alive for the retry.
         inBackground(
           setTimeout(() => {
-            if (settings.token() === token) {
+            if (settings.token() === token && settings.remoteConfigEnabled()) {
               fetchRemoteConfigIfNeeded(sdk, { isRetry: true });
             }
           }, environment.remoteConfigRetryDelayMs)
@@ -92,15 +101,19 @@ export class MoveoOneCore {
   /**
    * @param {string} token - API token
    * @param {Object} environment - see `PRODUCTION_ENVIRONMENT`
+   * @param {Object} [options] - `{ remoteConfigEnabled: false }` turns Remote
+   *   Config off; anything else leaves it on
    * @throws {Error} If token is invalid
    */
-  constructor(token, environment) {
+  constructor(token, environment, options) {
     if (typeof token !== "string" || token.trim() === "") {
       throw new Error("Invalid token provided");
     }
     this.environment = environment;
     this.buffer = [];
-    this.settings = createSettings(token, (line) => this.log(line));
+    this.settings = createSettings(token, remoteConfigEnabledIn(options), (line) =>
+      this.log(line)
+    );
     this.flushTimeout = null;
     this.started = false;
     this.context = "";
@@ -110,12 +123,15 @@ export class MoveoOneCore {
   }
 
   /**
-   * Sets the Token and fetches its Remote Config, unless one is already held
-   * for it. Returns at once.
+   * Sets the Token and whether Remote Config is on, and fetches the Remote
+   * Config if it is, unless one is already held for the Token. Returns at
+   * once.
    * @param {string} token
+   * @param {Object} [options] - `{ remoteConfigEnabled: false }` turns Remote
+   *   Config off; anything else, and leaving it out, turns it on
    */
-  initialize(token) {
-    this.settings.initialize(token);
+  initialize(token, options) {
+    this.settings.initialize(token, remoteConfigEnabledIn(options));
     fetchRemoteConfigIfNeeded(this);
   }
 
@@ -125,6 +141,11 @@ export class MoveoOneCore {
 
   setLogging(enabled) {
     this.settings.setLogging(enabled);
+    // Said here because an instance is created with logging off, so the line
+    // logged then is never seen.
+    if (!this.settings.remoteConfigEnabled()) {
+      this.log("Remote Config is off.");
+    }
   }
 
   setFlushInterval(interval) {
