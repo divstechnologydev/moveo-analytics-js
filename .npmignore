@@ -269,3 +269,25 @@ tests/
 .gitignore
 .babelrc
 jest.config.js
+
+# Local design notes and agent tooling: never published
+.scratch/
+GLOSSARY.md
+.claude/
+.agents/
+skills-lock.json
+
+# Tests (jest.config.js is listed above)
+test/
+
+# Leftovers of the local end-to-end harness (they hold test Tokens): never published
+e2e-scenario.js
+e2e-old-sdk/
+*.local
+
+# Not present today; listed so they can never be published by accident
+.env
+.env.*
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
