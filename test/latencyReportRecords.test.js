@@ -3,9 +3,9 @@ import {
   LATENCY_PATH,
   REMOTE_CONFIG_PATH,
   TOKEN,
+  pastAnyReport,
   predictPath,
   received,
-  sleep,
   startLoggingSdk,
   startSdk,
   startWithRemoteConfig,
@@ -13,9 +13,6 @@ import {
 } from "./support/testSdk";
 
 const MODEL = "checkout-model";
-
-/** Long enough for a latency report to have been sent, had there been one. */
-const pastAnyReport = () => sleep(300);
 
 /** The `latency_data` of the one latency report sent after a `predict`. */
 async function recordedAfterPredict({ sdk, server }) {
@@ -75,6 +72,17 @@ describe("what a latency report records", () => {
 
     expect(await recordedAfterPredict(started)).toEqual({
       predict_timeout_ms: "800",
+      remote_config_version: "3",
+    });
+  });
+
+  test("the default timeout beside the version of a Remote Config that sets none", async () => {
+    const started = await startWithRemoteConfig({
+      body: { version: 3, max_buffer_size: 20 },
+    });
+
+    expect(await recordedAfterPredict(started)).toEqual({
+      predict_timeout_ms: "500",
       remote_config_version: "3",
     });
   });

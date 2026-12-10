@@ -1,6 +1,7 @@
 import {
   LATENCY_PATH,
   inEffect,
+  pastAnyReport,
   predictPath,
   received,
   remoteConfigAnswered,
@@ -14,9 +15,6 @@ import {
 const MODEL = "checkout-model";
 
 const reports = (server) => server.requestsTo("POST", LATENCY_PATH);
-
-/** Long enough for a latency report to have been sent, had there been one. */
-const pastAnyReport = () => sleep(300);
 
 describe("latency tracking turned off in the Remote Config", () => {
   test("sends no latency report after predict, although the Integrator called calculateLatency(true)", async () => {

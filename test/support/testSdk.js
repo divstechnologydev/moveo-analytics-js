@@ -129,6 +129,9 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Long enough for a latency report to have been sent, had there been one. */
+export const pastAnyReport = () => sleep(300);
+
 /** Resolves once `condition()` is true; rejects if it is not within `timeoutMs`. */
 export async function waitUntil(condition, { timeoutMs = 2000 } = {}) {
   const deadline = Date.now() + timeoutMs;
