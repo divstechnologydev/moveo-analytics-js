@@ -19,10 +19,10 @@ export const PRODUCTION_ENVIRONMENT = Object.freeze({
 /**
  * Starts a Remote Config request in the background unless Remote Config is
  * off, which it logs, or the SDK's Token is blank or a Remote Config is
- * already held for it. Whether to fetch is
- * decided from what `sdk.settings` holds alone; no record of requests under
- * way is kept, so two calls in quick succession can each start a request, and
- * both responses carry the same values.
+ * already held for it. Whether to fetch is decided from what `sdk.settings`
+ * holds alone; no record of requests under way is kept, so two calls in quick
+ * succession can each start a request, and both responses carry the same
+ * values.
  *
  * Returns at once, and nothing it starts can throw or reject into the caller.
  * Only creating an SDK instance and `initialize` call it.
@@ -102,7 +102,7 @@ export class MoveoOneCore {
    * @param {string} token - API token
    * @param {Object} environment - see `PRODUCTION_ENVIRONMENT`
    * @param {Object} [options] - `{ remoteConfigEnabled: false }` turns Remote
-   *   Config off; anything else leaves it on
+   *   Config off; anything else, and leaving it out, leaves it on
    * @throws {Error} If token is invalid
    */
   constructor(token, environment, options) {

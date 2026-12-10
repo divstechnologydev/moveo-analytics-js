@@ -107,6 +107,19 @@ describe("an SDK instance created with Remote Config off", () => {
     expect(fetches(server)).toHaveLength(0);
   });
 
+  test("keeps the default flush interval and keeps sending latency reports, whatever the Remote Config says", async () => {
+    const { sdk, server } = await startSdk({ remoteConfig: ALL_FIVE, options: OFF });
+    sdk.start("checkout_screen");
+
+    // The Remote Config asks for a flush after 1000 ms and for no reports.
+    sdk.track("checkout_screen", tap("pay"));
+    await sdk.predict(MODEL);
+    await server.waitForRequests("POST", LATENCY_PATH);
+    await sleep(1300);
+
+    expect(server.requestsTo("POST", EVENTS_PATH)).toHaveLength(0);
+  });
+
   test("sends analytics events and predictions as it does with Remote Config on", async () => {
     const { sdk, server } = await startSdk({ options: OFF });
     server.respondTo("POST", predictPath(MODEL), {
@@ -322,6 +335,23 @@ describe("initialize with Remote Config off, on an instance that has it on", () 
     ]);
   });
 
+  test("discards a response still in flight when turned on and off again meanwhile", async () => {
+    const { sdk, server, logs } = await startLoggingSdk({
+      remoteConfig: { delayMs: 100, body: { version: 3, predict_timeout_ms: 200 } },
+    });
+    await server.waitForRequests("GET", REMOTE_CONFIG_PATH);
+
+    sdk.initialize(TOKEN, OFF);
+    sdk.initialize(TOKEN);
+    sdk.initialize(TOKEN, OFF);
+    await server.waitForRequests("GET", REMOTE_CONFIG_PATH, { count: 2 });
+    await server.quiet();
+    sdk.setMaxBufferSize(40);
+
+    expect(logs).not.toContain(received(3));
+    expect(logs[logs.length - 1]).toBe(inEffect(0, "500ms (default)", "40 events (Option)"));
+  });
+
   test("makes no retry that falls due afterwards", async () => {
     const { sdk, server, logs } = await startLoggingSdk({
       remoteConfig: { status: 503 },
@@ -386,6 +416,23 @@ describe("MoveoOne, as Integrators construct it, with Remote Config off", () => 
     await pastAnyFetch();
 
     expect(fetches(server).map((request) => request.authorization)).toEqual([TOKEN]);
+  });
+
+  test.each([
+    ["a value other than the boolean false", { remoteConfigEnabled: "false" }],
+    ["an empty object", {}],
+    ["a second argument that is not an object", false],
+  ])("getInstance and the constructor given %s leave it on and throw nothing", async (_, second) => {
+    const { MoveoOne, server } = await loadMoveoOne();
+
+    MoveoOne.getInstance(TOKEN, second);
+    new MoveoOne("token-b", second);
+    await server.waitForRequests("GET", REMOTE_CONFIG_PATH, { count: 2 });
+
+    expect(fetches(server).map((request) => request.authorization)).toEqual([
+      TOKEN,
+      "token-b",
+    ]);
   });
 
   test("a second getInstance ignores both of its arguments: the shared instance stays on", async () => {

@@ -31,8 +31,7 @@ const toTearDown = [];
  * `server` reuses the server of an earlier `startSdk` in the same test.
  *
  * `options` is the second argument an Integrator may give when creating the
- * instance, such as `{ remoteConfigEnabled: false }`. Leaving it out builds
- * the instance with the Token alone.
+ * instance, such as `{ remoteConfigEnabled: false }`.
  *
  * Returns the SDK, the server and `logs`, the lines the SDK has logged.
  */
@@ -42,7 +41,7 @@ export async function startSdk({
   remoteConfigRetryDelayMs = 150,
   remoteConfigTimeoutMs = 300,
   server,
-  ...creation
+  options,
 } = {}) {
   if (!server) {
     server = await startTestServer();
@@ -59,11 +58,7 @@ export async function startSdk({
     remoteConfigRetryDelayMs,
     remoteConfigTimeoutMs,
   };
-  // An `options` that is given is passed on whatever it is, undefined included.
-  const sdk =
-    "options" in creation
-      ? buildSdk(token, environment, creation.options)
-      : buildSdk(token, environment);
+  const sdk = buildSdk(token, environment, options);
   toTearDown.push({ sdk });
   return { sdk, server, logs };
 }

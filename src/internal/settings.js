@@ -1,8 +1,9 @@
 /**
  * The one place an SDK instance holds what decides its behaviour: the Token,
  * the Options the Integrator set in code, whether Remote Config is on, and
- * the Remote Config fetched for that Token. For each setting the value in effect is the Remote Config value
- * if set, otherwise the Option if set, otherwise the built-in default.
+ * the Remote Config fetched for that Token. For each setting the value in
+ * effect is the Remote Config value if set, otherwise the Option if set,
+ * otherwise the built-in default.
  */
 
 /**
