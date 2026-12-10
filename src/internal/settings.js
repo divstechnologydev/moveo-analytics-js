@@ -6,13 +6,13 @@
  */
 
 /**
- * The allowed range and the built-in default of each numeric setting, and the
- * name of its field in a Remote Config response. This is the one place the
- * ranges are fixed, for Options and received values alike; nothing read at
- * run time can widen them. They must agree with the ranges fixed in the UI
+ * Each setting: its built-in default, the name of its field in a Remote
+ * Config response and, for a number, its allowed range. This is the one place
+ * the ranges are fixed, for Options and received values alike; nothing read
+ * at run time can widen them. They must agree with the ranges fixed in the UI
  * API and in the other SDKs.
  */
-const NUMERIC_SETTINGS = Object.freeze({
+const SETTINGS = Object.freeze({
   predictTimeoutMs: Object.freeze({
     label: "Predict timeout",
     remoteField: "predict_timeout_ms",
@@ -29,7 +29,32 @@ const NUMERIC_SETTINGS = Object.freeze({
     max: 5000,
     builtIn: 500,
   }),
+  // The range is the one a received value is clamped to. `setFlushInterval`
+  // predates Remote Config and keeps its own, narrower one, below.
+  flushIntervalMs: Object.freeze({
+    label: "Flush interval",
+    remoteField: "flush_interval_ms",
+    unit: "ms",
+    min: 1000,
+    max: 300000,
+    builtIn: 10 * 1000,
+  }),
+  loggingEnabled: Object.freeze({
+    label: "Logging",
+    remoteField: "logging_enabled",
+    builtIn: false,
+  }),
+  latencyTrackingEnabled: Object.freeze({
+    label: "Latency tracking",
+    remoteField: "latency_tracking_enabled",
+    builtIn: true,
+  }),
 });
+
+/** What `setFlushInterval` accepts; anything else it refuses, unclamped. */
+const FLUSH_INTERVAL_OPTION_MS = Object.freeze({ min: 5000, max: 60000 });
+
+const isOnOff = (name) => typeof SETTINGS[name].builtIn === "boolean";
 
 /**
  * Brings a requested value of a numeric setting into its allowed range.
@@ -38,7 +63,7 @@ const NUMERIC_SETTINGS = Object.freeze({
  *   `ignored` for anything that is not a whole number, and then no value
  */
 export function toAllowedValue(name, requested) {
-  const { min, max } = NUMERIC_SETTINGS[name];
+  const { min, max } = SETTINGS[name];
   if (!Number.isInteger(requested)) {
     return { outcome: "ignored" };
   }
@@ -54,8 +79,9 @@ export function toAllowedValue(name, requested) {
 /**
  * The Remote Config held in a response body of the Event Service, or null
  * when the body is not a JSON object. Each number is clamped to its range; a
- * value that is not a whole number is left out, as if it had not been set,
- * and unknown fields are ignored.
+ * value of the wrong type (a number that is not whole, anything but true or
+ * false for an on/off setting) is left out, as if it had not been set, and
+ * unknown fields are ignored.
  */
 export function remoteConfigFrom(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
@@ -64,11 +90,17 @@ export function remoteConfigFrom(body) {
   const remoteConfig = {
     version: Number.isInteger(body.version) && body.version > 0 ? body.version : 0,
   };
-  for (const name of Object.keys(NUMERIC_SETTINGS)) {
-    const received = body[NUMERIC_SETTINGS[name].remoteField];
-    const { outcome, value } = toAllowedValue(name, received);
-    if (outcome !== "ignored") {
-      remoteConfig[name] = value;
+  for (const name of Object.keys(SETTINGS)) {
+    const received = body[SETTINGS[name].remoteField];
+    if (isOnOff(name)) {
+      if (typeof received === "boolean") {
+        remoteConfig[name] = received;
+      }
+    } else {
+      const { outcome, value } = toAllowedValue(name, received);
+      if (outcome !== "ignored") {
+        remoteConfig[name] = value;
+      }
     }
   }
   return Object.freeze(remoteConfig);
@@ -98,16 +130,17 @@ export function createSettings(token, log) {
     if (has(options, name)) {
       return { value: options[name], source: "Option" };
     }
-    return { value: NUMERIC_SETTINGS[name].builtIn, source: "default" };
+    return { value: SETTINGS[name].builtIn, source: "default" };
   };
 
   const remoteConfigVersion = () => (remoteConfig ? remoteConfig.version : 0);
 
   const logValuesInEffect = () => {
-    const values = Object.keys(NUMERIC_SETTINGS).map((name) => {
-      const { label, unit } = NUMERIC_SETTINGS[name];
+    const values = Object.keys(SETTINGS).map((name) => {
+      const { label, unit } = SETTINGS[name];
       const { value, source } = inEffect(name);
-      return `${label}: ${value}${unit} (${source}).`;
+      const shown = isOnOff(name) ? (value ? "on" : "off") : `${value}${unit}`;
+      return `${label}: ${shown} (${source}).`;
     });
     log([`Remote Config version ${remoteConfigVersion()}.`, ...values].join(" "));
   };
@@ -147,12 +180,13 @@ export function createSettings(token, log) {
     },
 
     /**
-     * Sets the Option for a numeric setting. A value outside the allowed range
-     * is clamped to the nearest limit; one that is not a whole number is
-     * ignored and the Option keeps what it had. Never throws.
+     * Sets the Option for the predict timeout or the max buffer size. A value
+     * outside the allowed range is clamped to the nearest limit; one that is
+     * not a whole number is ignored and the Option keeps what it had. Never
+     * throws.
      */
     setOption(name, requested) {
-      const { label, min, max, builtIn } = NUMERIC_SETTINGS[name];
+      const { label, min, max, builtIn } = SETTINGS[name];
       const { outcome, value } = toAllowedValue(name, requested);
       if (outcome === "ignored") {
         log(
@@ -171,11 +205,47 @@ export function createSettings(token, log) {
       logValuesInEffect();
     },
 
+    /**
+     * Sets the flush interval Option as `setFlushInterval` always has: a value
+     * outside 5000 to 60000 ms is refused, not clamped, and nothing is logged
+     * for one that is accepted.
+     */
+    setFlushInterval(intervalMs) {
+      const { min, max } = FLUSH_INTERVAL_OPTION_MS;
+      if (intervalMs < min || intervalMs > max) {
+        log(`Flush interval must be between ${min}ms and ${max}ms.`);
+      } else {
+        options.flushIntervalMs = intervalMs;
+      }
+    },
+
+    /**
+     * Sets the logging Option to whether `enabled` is truthy, which is how
+     * `setLogging` has always read its argument. Logs nothing.
+     */
+    setLogging(enabled) {
+      options.loggingEnabled = Boolean(enabled);
+    },
+
+    /** Sets the latency tracking Option, for `calculateLatency`. Logs nothing. */
+    setLatencyTracking(enabled) {
+      options.latencyTrackingEnabled = enabled;
+    },
+
     /** Time limit of a prediction request, in milliseconds. */
     predictTimeoutMs: () => inEffect("predictTimeoutMs").value,
 
     /** Number of buffered events at which a flush is forced. */
     maxBufferSize: () => inEffect("maxBufferSize").value,
+
+    /** How long the flush timer waits when it is next scheduled, in milliseconds. */
+    flushIntervalMs: () => inEffect("flushIntervalMs").value,
+
+    /** Whether the SDK logs. Read at every line. */
+    loggingEnabled: () => inEffect("loggingEnabled").value,
+
+    /** Whether a prediction latency report is sent after `predict`. */
+    latencyTrackingEnabled: () => inEffect("latencyTrackingEnabled").value,
   };
 }
 

@@ -9,7 +9,7 @@ import { MoveoOneCore, PRODUCTION_ENVIRONMENT } from "./MoveoOneCore";
  * @param {Object} environment
  * @param {string} environment.eventServiceUrl - address of the Event Service, no trailing slash
  * @param {string} environment.dolphinUrl - address of Dolphin, no trailing slash
- * @param {(line: any) => void} [environment.log] - receives each line the SDK logs;
+ * @param {(line: string) => void} [environment.log] - receives each line the SDK logs;
  *   without it the SDK prints with console.log
  * @param {number} [environment.remoteConfigTimeoutMs] - the longest a Remote
  *   Config request may take; without it, the 10 seconds Integrators get

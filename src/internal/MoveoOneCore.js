@@ -62,6 +62,29 @@ function fetchRemoteConfigIfNeeded(sdk, { isRetry = false } = {}) {
 }
 
 /**
+ * A failed request as a log line states it: the error's text and, when the
+ * server answered, the HTTP status. The error itself is never logged, because
+ * it carries the request's headers and so the Token.
+ */
+function failureText(error) {
+  const text = (error && error.message) || "unknown error";
+  const status = error && error.response && error.response.status;
+  return status ? `${text} (HTTP status ${status})` : text;
+}
+
+/** A response body as a log line shows it: as text; never throws. */
+function asText(body) {
+  if (typeof body === "string") {
+    return body;
+  }
+  try {
+    return JSON.stringify(body);
+  } catch (error) {
+    return String(body);
+  }
+}
+
+/**
  * The whole SDK, with its environment passed in. Internal: Integrators use
  * `MoveoOne`, which fixes the environment to production.
  */
@@ -77,15 +100,12 @@ export class MoveoOneCore {
     }
     this.environment = environment;
     this.buffer = [];
-    this.logging = false;
-    this.flushInterval = 10 * 1000; // 10 seconds
     this.settings = createSettings(token, (line) => this.log(line));
     this.flushTimeout = null;
     this.started = false;
     this.context = "";
     this.sessionId = "";
     this.customPush = false;
-    this.latencyTrackingEnabled = true; // Default to true
     fetchRemoteConfigIfNeeded(this);
   }
 
@@ -104,15 +124,11 @@ export class MoveoOneCore {
   }
 
   setLogging(enabled) {
-    this.logging = enabled;
+    this.settings.setLogging(enabled);
   }
 
   setFlushInterval(interval) {
-    if (interval < 5000 || interval > 60000) {
-      this.log("Flush interval must be between 5000ms and 60000ms.");
-    } else {
-      this.flushInterval = interval;
-    }
+    this.settings.setFlushInterval(interval);
   }
 
   /**
@@ -274,15 +290,15 @@ export class MoveoOneCore {
           headers: { Authorization: this.settings.token() },
         }
       )
-      .then((response) => this.log(response.data))
-      .catch((error) => this.log(error));
+      .then(() => this.log(`${dataToSend.length} events sent.`))
+      .catch((error) => this.log(`Failed to send events: ${failureText(error)}.`));
   }
 
   setFlushTimeout() {
     this.log("setting flush timeout");
     this.flushTimeout = setTimeout(() => {
       this.flush();
-    }, this.flushInterval);
+    }, this.settings.flushIntervalMs());
   }
 
   clearFlushTimeout() {
@@ -304,8 +320,12 @@ export class MoveoOneCore {
     }
   }
 
+  /**
+   * The one way the SDK prints. Every line goes through here and is printed
+   * only while logging is in effect; a line is a message, never an object.
+   */
   log(msg) {
-    if (this.logging) {
+    if (this.settings.loggingEnabled()) {
       this.environment.log(msg);
     }
   }
@@ -332,7 +352,7 @@ export class MoveoOneCore {
       throw new Error("calculateLatency parameter must be a boolean value");
     }
     
-    this.latencyTrackingEnabled = enabled;
+    this.settings.setLatencyTracking(enabled);
   }
 
   prepareProperties(moveoOneData) {
@@ -412,7 +432,7 @@ export class MoveoOneCore {
         timeout: timeoutMs
       });
 
-      this.log(`predict - response for model "${modelId}":`, response.data);
+      this.log(`predict - response for model "${modelId}": ${asText(response.data)}`);
       
       const { data, status } = response;
       
@@ -420,8 +440,9 @@ export class MoveoOneCore {
       const endTime = performance.now();
       const totalExecutionTimeMs = Math.round(endTime - startTime);
       
-      // Send latency data asynchronously if tracking is enabled
-      if (this.latencyTrackingEnabled) {
+      // Send latency data asynchronously if tracking is in effect now that
+      // the call has finished
+      if (this.settings.latencyTrackingEnabled()) {
         // Use setTimeout to ensure this doesn't block the response
         setTimeout(() => {
           this.sendLatencyData(modelId, totalExecutionTimeMs, {});
@@ -456,14 +477,14 @@ export class MoveoOneCore {
 
     } catch (error) {
       
-      this.log(`predict - error for model "${modelId}":`, error.message);
+      this.log(`predict - error for model "${modelId}": ${failureText(error)}.`);
       
       // Calculate execution time for error cases too
       const endTime = performance.now();
       const totalExecutionTimeMs = Math.round(endTime - startTime);
       
       // Send latency data asynchronously if tracking is enabled (including timeout/error cases)
-      if (this.latencyTrackingEnabled) {
+      if (this.settings.latencyTrackingEnabled()) {
         setTimeout(() => {
           this.sendLatencyData(modelId, totalExecutionTimeMs, {});
         }, 0);
@@ -569,7 +590,7 @@ export class MoveoOneCore {
       
       this.log(`Latency data sent for model "${modelId}": ${totalExecutionTimeMs}ms`);
     } catch (error) {
-      this.log(`Failed to send latency data for model "${modelId}":`, error.message);
+      this.log(`Failed to send latency data for model "${modelId}": ${failureText(error)}.`);
       // Don't throw error - latency tracking should not affect client experience
     }
   }

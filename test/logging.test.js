@@ -23,6 +23,20 @@ describe("logging", () => {
     expect(logs).toEqual([]);
   });
 
+  test("setLogging, setFlushInterval and calculateLatency log nothing when they accept a value", async () => {
+    const { sdk, logs } = await startSdk({ remoteConfig: { hold: true } });
+    sdk.setLogging(true);
+    sdk.start("checkout_screen");
+    logs.length = 0;
+
+    sdk.setLogging(true);
+    sdk.setFlushInterval(7000);
+    sdk.calculateLatency(false);
+    sdk.calculateLatency(true);
+
+    expect(logs).toEqual([]);
+  });
+
   test("an SDK built with no function for its lines prints with console.log", () => {
     const printed = jest.spyOn(console, "log").mockImplementation(() => {});
     const sdk = buildSdk(TOKEN, {

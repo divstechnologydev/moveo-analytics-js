@@ -277,7 +277,6 @@ test("unknown fields in the Remote Config are ignored", async () => {
       body: {
         version: 2,
         predict_timeout_ms: 700,
-        flush_interval_ms: 2000, // obeyed from a later version of the SDK on
         event_service_url: "https://elsewhere.example",
         something_new: { nested: [1, 2] },
       },
