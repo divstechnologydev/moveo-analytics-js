@@ -390,8 +390,12 @@ export class MoveoOneCore {
       };
     }
 
-    // The Token in use when the call starts is the one the whole call is sent with
-    const token = this.settings.token();
+    // The Token this call's request and latency report are sent with, the
+    // timeout of the request, and the Remote Config version they were in
+    // effect under: taken once, here, and kept, whatever arrives while the
+    // call waits
+    const { token, predictTimeoutMs: timeoutMs, remoteConfigVersion } =
+      this.settings.forPredict();
     if (!token || token.trim() === "") {
       return {
         success: false,
@@ -411,8 +415,12 @@ export class MoveoOneCore {
 
     this.log(`predict - request for model: "${modelId}"`);
     
-    // The timeout in effect when the call starts applies to the whole call
-    const timeoutMs = this.settings.predictTimeoutMs();
+    // What this call used, as its latency report records it: text holding a
+    // whole number, as the other SDKs send it
+    const latencyData = {
+      predict_timeout_ms: String(timeoutMs),
+      remote_config_version: String(remoteConfigVersion),
+    };
 
     // Start timing for latency tracking
     const startTime = performance.now();
@@ -445,7 +453,7 @@ export class MoveoOneCore {
       if (this.settings.latencyTrackingEnabled()) {
         // Use setTimeout to ensure this doesn't block the response
         setTimeout(() => {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData, token);
         }, 0);
       }
       
@@ -486,7 +494,7 @@ export class MoveoOneCore {
       // Send latency data asynchronously if tracking is enabled (including timeout/error cases)
       if (this.settings.latencyTrackingEnabled()) {
         setTimeout(() => {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData, token);
         }, 0);
       }
       
@@ -567,9 +575,10 @@ export class MoveoOneCore {
    * Sends latency data to the prediction-latency endpoint asynchronously
    * @param {string} modelId - The model ID used for prediction
    * @param {number} totalExecutionTimeMs - Total execution time in milliseconds
-   * @param {Object} latencyData - Additional latency data (currently empty object)
+   * @param {Object} latencyData - What the call used: its timeout and the Remote Config version
+   * @param {string} token - The Token the prediction was sent with; without it, the current one
    */
-  async sendLatencyData(modelId, totalExecutionTimeMs, latencyData = {}) {
+  async sendLatencyData(modelId, totalExecutionTimeMs, latencyData = {}, token = this.settings.token()) {
     try {
       await axios({
         method: "post",
@@ -582,7 +591,7 @@ export class MoveoOneCore {
           latency_data: latencyData
         },
         headers: {
-          Authorization: this.settings.token(),
+          Authorization: token,
           "Content-Type": "application/json"
         },
         timeout: 5000 // 5 second timeout for latency data

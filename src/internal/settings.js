@@ -134,6 +134,7 @@ export function createSettings(token, log) {
     return { value: SETTINGS[name].builtIn, source: "default" };
   };
 
+  /** 0 until a Remote Config has been fetched for the current Token. */
   const remoteConfigVersion = () => (remoteConfig ? remoteConfig.version : 0);
 
   const logValuesInEffect = () => {
@@ -166,9 +167,6 @@ export function createSettings(token, log) {
 
     /** Whether a Remote Config has been fetched for the current Token. */
     hasRemoteConfig: () => remoteConfig !== null,
-
-    /** 0 until a Remote Config has been fetched for the current Token. */
-    remoteConfigVersion,
 
     /**
      * Replaces the Remote Config as a whole with one made by
@@ -233,8 +231,19 @@ export function createSettings(token, log) {
       options.latencyTrackingEnabled = enabled;
     },
 
-    /** Time limit of a prediction request, in milliseconds. */
-    predictTimeoutMs: () => inEffect("predictTimeoutMs").value,
+    /**
+     * What one `predict` call uses, as it stands at this moment: the Token,
+     * the time limit of the prediction request in milliseconds, and the
+     * version of the Remote Config that limit was decided under. `predict`
+     * takes it once, when the call starts, and keeps it, so that a Remote
+     * Config arriving during the call cannot leave the timeout of one version
+     * beside the number of another.
+     */
+    forPredict: () => ({
+      token,
+      predictTimeoutMs: inEffect("predictTimeoutMs").value,
+      remoteConfigVersion: remoteConfigVersion(),
+    }),
 
     /** Number of buffered events at which a flush is forced. */
     maxBufferSize: () => inEffect("maxBufferSize").value,
