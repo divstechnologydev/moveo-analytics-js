@@ -4,6 +4,7 @@ import path from "path";
 import { pathToFileURL } from "url";
 
 import pkg from "../package.json";
+import { EVENTS_PATH, REMOTE_CONFIG_PATH } from "./support/testSdk";
 
 const ROOT = path.resolve(__dirname, "..");
 const COMMONJS_BUILD = path.join(ROOT, pkg.main);
@@ -27,7 +28,9 @@ const NO_WAY_OUT = {
  * A build has the production addresses fixed in it and asks for its Remote
  * Config as soon as an instance is created. So that no test reaches the real
  * services, the process is given a proxy at an address on this machine where
- * nothing listens: the request fails before anything leaves the machine.
+ * nothing listens: the request fails before anything leaves the machine. A
+ * script that needs the build's requests names a proxy of its own instead
+ * (`reportVersions`); with no host exempted here, every request goes to it.
  */
 function inNode(args, script) {
   const printed = execFileSync(process.execPath, [...args, "-e", script], {
@@ -68,9 +71,9 @@ const reportVersions = (load, specifier) =>
      request.on("data", (chunk) => (body += chunk));
      request.on("end", () => {
        const address = new URL(request.url);
-       if (address.pathname === "/api/remote-config") {
+       if (address.pathname === ${JSON.stringify(REMOTE_CONFIG_PATH)}) {
          reported.remoteConfigRequest = address.searchParams.get("lib_version");
-       } else if (address.pathname === "/api/analytic/event") {
+       } else if (address.pathname === ${JSON.stringify(EVENTS_PATH)}) {
          reported.sessionStartEvent = JSON.parse(body).events[0].meta.libVersion;
        }
        response.setHeader("Content-Type", "application/json");
@@ -91,6 +94,7 @@ const reportVersions = (load, specifier) =>
      sdk.start("checkout_screen");
      sdk.flush();
    });
+   // Should a request never arrive, what did is printed, for the test to fail on.
    setTimeout(() => {
      console.log(JSON.stringify(reported));
      process.exit(0);

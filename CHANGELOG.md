@@ -18,7 +18,7 @@ Your organization can now set five of the library's settings in the [Moveo One A
 | Logging | on / off |
 | Latency tracking | on / off |
 
-- The library fetches Remote Config in the background when the instance is created and when you call `initialize` with a different API token. It never delays your page, tracking or `predict`.
+- The library fetches Remote Config in the background when the instance is created and when you call `initialize` with an API token it holds no Remote Config for. It never delays your page, tracking or `predict`.
 - In a browser that is once per page load: on every page of a multi-page website, and once for a single-page app, not on route changes. On a server it is once per process, so a change is picked up at the next restart.
 - The request goes to the host the library already sends events to, so no new address has to be allowed in a Content Security Policy.
 - For each setting, the library uses the Remote Config value if one is set, then the value set in code, then the default.
@@ -37,7 +37,7 @@ A value outside the range is clamped to the nearest limit.
 - **Remote values override values set in code.** If your organization sets a value in Remote Config, it wins over the matching setter, in both directions: for example, logging enabled in code can be switched off remotely. Until your organization sets something, nothing changes.
 - **The default predict timeout is now 500 ms.** It was fixed at 400 ms before. Call `setPredictTimeout(400)` to keep the earlier value.
 - **The library reports version 1.1.0** in the session start event, matching the Moveo One iOS, Android, Flutter and React Native libraries that support Remote Config.
-- **The log prints messages only.** With logging on, a failed request prints a short message with the HTTP status, where earlier versions printed the whole error object, and a sent batch of events prints the number of events, where earlier versions printed the response body.
+- **The log prints messages only.** With logging on, a failed request prints a short message, with the HTTP status when there is one, where earlier versions printed the whole error object, and a sent batch of events prints the number of events, where earlier versions printed the response body.
 
 ### Upgrading
 

@@ -98,7 +98,7 @@ A new predict timeout applies from the next `predict` call, a new max buffer siz
 
 Each of these five settings can also be set in [Remote Config](#remote-config), and a value set there overrides the one set in code. A flush interval set in Remote Config can be anywhere from 1 to 300 seconds, so it can be shorter or longer than `setFlushInterval` accepts.
 
-Buffered events are sent when the flush interval has passed or the max buffer size is reached. The library does not send them when the tab is closed or the page is left, so events still buffered at that moment are lost; a shorter flush interval narrows what can be lost.
+Buffered events are sent when the flush interval has passed or the max buffer size is reached. The library does not send them when the tab is closed or the page is left, so events still buffered at that moment are lost. A shorter flush interval narrows what can be lost; a longer one, set in code or in Remote Config, widens it.
 
 ### Metadata and Additional Metadata
 
@@ -224,7 +224,7 @@ Remotely enabled logging prints exactly the lines `setLogging(true)` prints, and
 
 - The library fetches Remote Config when the instance is created with `MoveoOne.getInstance(token)`, and when you call `initialize` with a different API token, and at no other time. There is no periodic refresh, and no refresh when a tab is shown again or the route changes.
 - The fetch runs in the background. `getInstance` and `initialize` return immediately, and tracking, flushing and `predict` never wait for it.
-- The library fetches once per API token: once the fetch has succeeded, calling `initialize` again with the same API token makes no further request. Calling it with a different API token discards the values fetched for the previous one and fetches for the new one.
+- The library fetches once per API token: once the fetch has succeeded, calling `initialize` again with the same API token makes no further request; if the fetch failed, that call tries again. Calling it with a different API token discards the values fetched for the previous one and fetches for the new one.
 - If the fetch fails, the library carries on with the values set in code or the defaults. A failure that may be momentary (no connection, a timeout, a server error) is retried once, 5 seconds later.
 - The request goes to the same host the library already sends events to, so a site with a Content Security Policy does not have to allow a new address.
 
