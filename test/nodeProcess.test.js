@@ -90,6 +90,24 @@ describe("a Node script that creates an SDK instance and does nothing else", () 
     }
   }, 25000);
 
+  test("is kept by a request that gets no answer until the 10 second time limit, then exits without waiting for the retry", async () => {
+    const server = await startTestServer();
+    try {
+      server.respondTo("GET", REMOTE_CONFIG_PATH, { hold: true });
+
+      const { exitCode, stdout, stderr, ranFor } = await runScript(server.url);
+
+      expect(stderr).toBe("");
+      expect(exitCode).toBe(0);
+      expect(stdout).toContain("Remote Config fetch failed: no response within 10000ms.");
+      expect(server.requestsTo("GET", REMOTE_CONFIG_PATH)).toHaveLength(1);
+      expect(ranFor).toBeGreaterThanOrEqual(9900);
+      expect(ranFor).toBeLessThan(14000); // the retry would be due at 15 seconds
+    } finally {
+      await server.close();
+    }
+  }, 25000);
+
   test("fetches its Remote Config under Node, and exits once it has it", async () => {
     const server = await startTestServer();
     try {
