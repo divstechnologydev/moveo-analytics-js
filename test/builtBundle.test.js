@@ -51,6 +51,74 @@ const describeBuild = (load, specifier) =>
      token: new built.MoveoOne("token-a").getToken(),
    }));`;
 
+/**
+ * A script that loads the build at `specifier` with `load`, starts a session
+ * on an instance of its MoveoOne and prints the library version the build
+ * reports: in its Remote Config request and in its session-start event.
+ *
+ * The build sends both to the production address. The script stands a server
+ * of its own on this machine and names it as the process's proxy, so the two
+ * requests arrive there, whole, and nothing leaves the machine.
+ */
+const reportVersions = (load, specifier) =>
+  `const http = ${load}("http");
+   const reported = {};
+   const proxy = http.createServer((request, response) => {
+     let body = "";
+     request.on("data", (chunk) => (body += chunk));
+     request.on("end", () => {
+       const address = new URL(request.url);
+       if (address.pathname === "/api/remote-config") {
+         reported.remoteConfigRequest = address.searchParams.get("lib_version");
+       } else if (address.pathname === "/api/analytic/event") {
+         reported.sessionStartEvent = JSON.parse(body).events[0].meta.libVersion;
+       }
+       response.setHeader("Content-Type", "application/json");
+       response.end("{}");
+       if ("remoteConfigRequest" in reported && "sessionStartEvent" in reported) {
+         console.log(JSON.stringify(reported));
+         process.exit(0);
+       }
+     });
+   });
+   proxy.listen(0, "127.0.0.1", async () => {
+     const address = "http://127.0.0.1:" + proxy.address().port;
+     for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]) {
+       process.env[name] = address;
+     }
+     const built = ${load}(${JSON.stringify(specifier)});
+     const sdk = new built.MoveoOne("token-a");
+     sdk.start("checkout_screen");
+     sdk.flush();
+   });
+   setTimeout(() => {
+     console.log(JSON.stringify(reported));
+     process.exit(0);
+   }, 5000);`;
+
+const PACKAGE_VERSION_TWICE = {
+  remoteConfigRequest: pkg.version,
+  sessionStartEvent: pkg.version,
+};
+
+/**
+ * Runs `use` with the path of a copy of the ES module build that Node will
+ * load as one. Node takes a .js file for an ES module only when a package.json
+ * says so, which this package's does not, so the copy is named .mjs. It sits
+ * inside the repository so that its import of axios resolves as the build's
+ * own would.
+ */
+function withEsModuleCopy(use) {
+  const directory = fs.mkdtempSync(path.join(ROOT, "node_modules", ".bundle-test-"));
+  const copy = path.join(directory, "index.esm.mjs");
+  try {
+    fs.copyFileSync(ES_MODULE_BUILD, copy);
+    return use(pathToFileURL(copy).href);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 const ONLY_MOVEO_ONE = {
   exports: ["MoveoOne"],
   kind: "function",
@@ -87,23 +155,25 @@ describe("the built package", () => {
   });
 
   test("the ES module build exports MoveoOne and nothing else", () => {
-    // Node takes a .js file for an ES module only when a package.json says
-    // so, which this package's does not, so the build is loaded from a copy
-    // named .mjs. The copy sits inside the repository so that its import of
-    // axios resolves as the build's own would.
-    const directory = fs.mkdtempSync(path.join(ROOT, "node_modules", ".bundle-test-"));
-    const copy = path.join(directory, "index.esm.mjs");
-    try {
-      fs.copyFileSync(ES_MODULE_BUILD, copy);
-      const loaded = inNode(
-        ["--input-type=module"],
-        describeBuild("await import", pathToFileURL(copy).href)
-      );
+    const loaded = withEsModuleCopy((copy) =>
+      inNode(["--input-type=module"], describeBuild("await import", copy))
+    );
 
-      expect(loaded).toEqual(ONLY_MOVEO_ONE);
-    } finally {
-      fs.rmSync(directory, { recursive: true, force: true });
-    }
+    expect(loaded).toEqual(ONLY_MOVEO_ONE);
+  });
+
+  test("the CommonJS build reports the version in package.json", () => {
+    const reported = inNode([], reportVersions("require", COMMONJS_BUILD));
+
+    expect(reported).toEqual(PACKAGE_VERSION_TWICE);
+  });
+
+  test("the ES module build reports the version in package.json", () => {
+    const reported = withEsModuleCopy((copy) =>
+      inNode(["--input-type=module"], reportVersions("await import", copy))
+    );
+
+    expect(reported).toEqual(PACKAGE_VERSION_TWICE);
   });
 
   test("each build imports axios and nothing else", () => {
